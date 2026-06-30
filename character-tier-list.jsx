@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from "react";
-import { Swords, Trophy, Plus, Shuffle, Crown, Check, Hammer, ChevronRight, RotateCcw, Dices, Database, Trash2, HardDrive } from "lucide-react";
+import { Swords, Trophy, Plus, Shuffle, Crown, Check, Hammer, ChevronRight, RotateCcw, Dices, Database, Trash2 } from "lucide-react";
+import { fetchRoster, fetchTraitPicks, upsertAllCharacters, upsertCharacter, incrementPick, resetTraitPicks } from "./src/db.js";
 
 // ── Design scoring categories (aesthetic / character-design, not body parts) ──
 const CATS = [
@@ -64,18 +65,6 @@ const composite = (s) => Math.round((CATS.reduce((a, c) => a + s[c.key], 0) / CA
 const tierOf = (v) => (v >= 9 ? "S" : v >= 8 ? "A" : v >= 7 ? "B" : v >= 6 ? "C" : "D");
 const tierColor = { S: "#F0A500", A: "#E0467C", B: "#7CA8FF", C: "#5FBF6A", D: "#6B7280" };
 
-// ── Persistent storage layer (artifact key-value store, falls back to memory) ──
-const KEYS = { roster: "rr_roster_v1", picks: "rr_trait_picks_v1" };
-const hasStore = typeof window !== "undefined" && window.storage && typeof window.storage.get === "function";
-async function dbGet(key) {
-  if (!hasStore) return null;
-  try { const r = await window.storage.get(key); return r && r.value ? JSON.parse(r.value) : null; }
-  catch { return null; }
-}
-async function dbSet(key, val) {
-  if (!hasStore) return;
-  try { await window.storage.set(key, JSON.stringify(val)); } catch {}
-}
 function initPicks() {
   const p = {};
   CATS.forEach((c) => { p[c.key] = {}; OPTIONS[c.key].forEach((o) => (p[c.key][o.name] = 0)); });
@@ -94,11 +83,8 @@ export default function App() {
   // Load the database on first mount
   useEffect(() => {
     (async () => {
-      let r = await dbGet(KEYS.roster);
-      if (!r) { r = seed; await dbSet(KEYS.roster, r); }
-      let p = await dbGet(KEYS.picks);
-      if (!p) { p = initPicks(); await dbSet(KEYS.picks, p); }
-      // merge any new options added since last save
+      const [r, p] = await Promise.all([fetchRoster(), fetchTraitPicks()]);
+      // merge any new options not yet in the DB
       CATS.forEach((c) => { p[c.key] = p[c.key] || {}; OPTIONS[c.key].forEach((o) => { if (p[c.key][o.name] == null) p[c.key][o.name] = 0; }); });
       setRoster(r); setTraitPicks(p); setPair(drawPair(r)); setLoaded(true);
     })();
@@ -109,7 +95,7 @@ export default function App() {
     [roster]
   );
 
-  function persistRoster(next) { setRoster(next); dbSet(KEYS.roster, next); }
+  function persistRoster(next) { setRoster(next); upsertAllCharacters(next); }
 
   function vote(winnerId) {
     const next = roster.map((c) =>
@@ -123,11 +109,10 @@ export default function App() {
   }
 
   function recordPick(traitKey, optName) {
+    incrementPick(traitKey, optName);
     setTraitPicks((prev) => {
       const cur = prev[traitKey] || {};
-      const next = { ...prev, [traitKey]: { ...cur, [optName]: (cur[optName] || 0) + 1 } };
-      dbSet(KEYS.picks, next);
-      return next;
+      return { ...prev, [traitKey]: { ...cur, [optName]: (cur[optName] || 0) + 1 } };
     });
   }
 
@@ -151,7 +136,8 @@ export default function App() {
     if (typeof window !== "undefined" && !window.confirm("Reset the database back to the seed roster and zero out all trait pick stats?")) return;
     persistRoster(seed);
     const p = initPicks();
-    setTraitPicks(p); dbSet(KEYS.picks, p);
+    setTraitPicks(p);
+    resetTraitPicks();
     setPair(drawPair(seed));
   }
 
@@ -340,8 +326,8 @@ function DataBase({ roster, traitPicks, onClear }) {
   return (
     <div className="fade">
       <div style={styles.storeNote}>
-        <HardDrive size={13} />
-        {hasStore ? "Saved to this device — survives reloads" : "In-memory only — storage unavailable here"}
+        <Database size={13} />
+        Synced to Supabase — shared across all users
       </div>
       <div style={styles.segWrap}>
         <button onClick={() => setView("chars")} style={{ ...styles.seg, ...(view === "chars" ? styles.segActive : {}) }}>Characters ({roster.length})</button>
