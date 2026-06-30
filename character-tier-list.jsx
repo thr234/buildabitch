@@ -83,10 +83,18 @@ export default function App() {
   // Load the database on first mount
   useEffect(() => {
     (async () => {
-      const [r, p] = await Promise.all([fetchRoster(), fetchTraitPicks()]);
-      // merge any new options not yet in the DB
-      CATS.forEach((c) => { p[c.key] = p[c.key] || {}; OPTIONS[c.key].forEach((o) => { if (p[c.key][o.name] == null) p[c.key][o.name] = 0; }); });
-      setRoster(r); setTraitPicks(p); setPair(drawPair(r)); setLoaded(true);
+      try {
+        const [r, p] = await Promise.all([fetchRoster(), fetchTraitPicks()]);
+        const roster = r && r.length ? r : seed;
+        const picks = p || initPicks();
+        // merge any new options not yet in the DB
+        CATS.forEach((c) => { picks[c.key] = picks[c.key] || {}; OPTIONS[c.key].forEach((o) => { if (picks[c.key][o.name] == null) picks[c.key][o.name] = 0; }); });
+        setRoster(roster); setTraitPicks(picks); setPair(drawPair(roster));
+      } catch (e) {
+        console.error("DB load failed, using seed data:", e);
+        setRoster(seed); setTraitPicks(initPicks()); setPair(drawPair(seed));
+      }
+      setLoaded(true);
     })();
   }, []);
 
