@@ -2,8 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 
 // Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your .env file.
 const supabase = createClient(
-  import.meta.env.https://njinqemmoadsqfoheift.supabase.co
-  import.meta.env.sb_publishable_LZQdmTfFHZQfNCwIMaiknQ__rXjcW49
+  import.meta.env.VITE_SUPABASE_URL,
+  import.meta.env.VITE_SUPABASE_ANON_KEY
 );
 
 // ── Characters ────────────────────────────────────────────────────────────────
